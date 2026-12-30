@@ -1,6 +1,3 @@
-"""Distributed node implementing Lamport/vector clocks, causal delivery,
-replicated KV store, and Chandy-Lamport snapshots."""
-
 import http.client
 import json
 import os
@@ -48,8 +45,6 @@ def vc_compare(x: dict[str, int], y: dict[str, int]) -> str:
 
 
 class PeerChannel:
-    """Reliable FIFO channel to a single peer backed by one background thread."""
-
     def __init__(self, peer_id: str, host: str, port: int) -> None:
         self.peer_id = peer_id
         self.host = host
@@ -123,7 +118,6 @@ class NodeState:
         }
         self._last_seq: dict[str, int] = {pid: 0 for pid in PEERS}
 
-        # Parts 1-3: Chat, Lamport clock, Vector clock, Causal delivery
         self._lamport = 0
         self._vc: dict[str, int] = {}
         self._log: list[dict] = []
@@ -132,19 +126,15 @@ class NodeState:
         self._seen_chat_ids: set[str] = set()
         self._chat_seq = 0
 
-        # Part 4: Replicated KV store
         self._kv: dict[str, list[dict]] = {}
         self._kv_counter: dict[str, int] = {}
 
-        # Part 6: Bank accounts and Chandy-Lamport snapshots
         self._balance = 1000
         self._snapshots: dict[str, dict] = {}
 
     def _broadcast(self, payload: dict) -> None:
         for ch in self.channels.values():
             ch.enqueue(payload)
-
-    # --- Parts 1-3: Chat ---
 
     def say(self, text: str) -> dict:
         with self._lock:
@@ -233,8 +223,6 @@ class NodeState:
                     remaining.append(p)
             self._pending_chat = remaining
 
-    # --- Part 4: Replicated KV Store ---
-
     def get_kv(self, key: str) -> list[dict]:
         with self._lock:
             return [
@@ -266,8 +254,6 @@ class NodeState:
             v for v in versions if vc_compare(v["vc"], clean_vc) != "before"
         ]
         versions.append({"value": value, "vc": clean_vc})
-
-    # --- Part 6: Bank & Chandy-Lamport Snapshot ---
 
     def get_balance(self) -> int:
         with self._lock:
@@ -326,8 +312,6 @@ class NodeState:
             snap["recording"].discard(sender_id)
             if not snap["recording"]:
                 snap["done"] = True
-
-    # --- Internal FIFO channel delivery ---
 
     def receive_channel(self, sender_id: str, items: list[dict]) -> None:
         with self._lock:
